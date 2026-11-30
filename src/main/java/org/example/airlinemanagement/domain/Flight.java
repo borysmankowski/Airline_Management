@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 import org.example.airlinemanagement.shared.Money;
 
 import java.time.ZonedDateTime;
+import java.util.Objects;
 
 @Entity
 @Getter
@@ -116,5 +117,17 @@ public class Flight {
             throw new ConflictException("Cannot release more seats than were booked");
         }
         availableSeats += count;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (o == null || getClass() != o.getClass()) return false;
+        Flight flight = (Flight) o;
+        return Objects.equals(flightNo, flight.flightNo);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(flightNo);
     }
 }

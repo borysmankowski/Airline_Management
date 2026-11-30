@@ -10,6 +10,7 @@ import org.example.airlinemanagement.domain.Passenger;
 import org.example.airlinemanagement.domain.Role;
 import org.example.airlinemanagement.domain.User;
 import org.example.airlinemanagement.infrastructure.mapper.BookingDto;
+import org.example.airlinemanagement.infrastructure.mapper.BookingMapper;
 import org.example.airlinemanagement.infrastructure.repository.BookingRepository;
 import org.example.airlinemanagement.infrastructure.repository.FlightRepository;
 import org.example.airlinemanagement.infrastructure.repository.PassengerRepository;
@@ -17,71 +18,91 @@ import org.example.airlinemanagement.infrastructure.repository.UserRepository;
 import org.example.airlinemanagement.shared.IcaoCode;
 import org.example.airlinemanagement.shared.Money;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.mockito.BDDMockito;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.*;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
-import java.time.ZonedDateTime;
+import java.time.*;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.mock;
 
-@SpringBootTest
+@ExtendWith(MockitoExtension.class)
 class BookingServiceTest {
 
-    @MockitoBean
-    private UserRepository userRepository;
+    private static final ZoneId ZONE = ZoneId.of("Europe/Warsaw");
+    private static final Instant NOW = Instant.parse("2026-11-24T10:00:00Z");
 
-    @MockitoBean
+    @Spy
+    private final Clock clock = Clock.fixed(NOW, ZONE);
+
+    @Mock
+    private BookingRepository bookingRepository;
+    @Mock
     private FlightRepository flightRepository;
-
-    @MockitoBean
+    @Mock
+    private UserRepository userRepository;
+    @Mock
+    private BookingMapper bookingMapper;
+    @Mock
+    private BookingProperties bookingProperties;
+    @Mock
     private PassengerRepository passengerRepository;
 
-    @MockitoBean
-    private BookingRepository bookingRepository;
-
-    @Autowired
+    @InjectMocks
     private BookingService bookingService;
 
-
     @Test
-    void createBooking() {
+    void shouldCreateBooking() {
 
-        BDDMockito.given(userRepository.findByEmail(any()))
-                .willReturn(Optional.of(createTestUser()));
+        User user = createTestUser();
+        Flight flight = createTestFlight();
+        BookingDto expectedDto = mock(BookingDto.class);
 
-        BDDMockito.given(flightRepository.findById(any()))
-                .willReturn(Optional.of(createTestFlight()));
+        given(userRepository.findByEmail(any()))
+                .willReturn(Optional.of(user));
 
-        BDDMockito.given(passengerRepository.findByEmail(any()))
+        given(flightRepository.findById(any()))
+                .willReturn(Optional.of(flight));
+
+        given(passengerRepository.findByEmail(any()))
                 .willReturn(Optional.empty());
 
-        BDDMockito.given(passengerRepository.save(any(Passenger.class)))
+        given(passengerRepository.save(any(Passenger.class)))
                 .willAnswer(invocation -> invocation.getArgument(0));
 
-        BDDMockito.given(bookingRepository.save(any(Booking.class)))
+        given(bookingProperties.timeout())
+                .willReturn(Duration.ofMinutes(3));
+
+        given(bookingRepository.save(any(Booking.class)))
                 .willAnswer(invocation -> invocation.getArgument(0));
+
+        given(bookingMapper.toDto(any(Booking.class)))
+                .willReturn(expectedDto);
 
         BookingDto result = bookingService.createBooking(createBookingCommand());
 
         ArgumentCaptor<Booking> captor = ArgumentCaptor.forClass(Booking.class);
-        BDDMockito.then(bookingRepository).should().save(captor.capture());
-
-        BDDMockito.then(passengerRepository).should().save(any(Passenger.class));
+        then(bookingRepository).should().save(captor.capture());
+        then(passengerRepository).should().save(any(Passenger.class));
 
         Booking saved = captor.getValue();
 
-        assertThat(result).isNotNull();
-        assertThat(saved.getUser()).isSameAs(createTestUser());
+        assertThat(result).isSameAs(expectedDto);
         assertThat(saved.getUser().getId()).isSameAs(createTestUser().getId());
-        assertThat(saved.getFlight()).isSameAs(createTestFlight());
+        assertThat(saved.getUser().getEmail()).isSameAs(createTestUser().getEmail());
+        assertThat(saved.getUser().getName()).isSameAs(createTestUser().getName());
+        assertThat(saved.getUser().getSurname()).isSameAs(createTestUser().getSurname());
+        assertThat(saved.getFlight().getFlightNo()).isSameAs(createTestFlight().getFlightNo());
+        assertThat(saved.getFlight().getAirportFrom().getId()).isSameAs(createTestFlight().getAirportFrom().getId());
+        assertThat(saved.getFlight().getAirportTo().getId()).isSameAs(createTestFlight().getAirportTo().getId());
+        assertThat(saved.getFlight().getFlightNo()).isSameAs(createTestFlight().getFlightNo());
         assertThat(saved.getStatus()).isEqualTo(BookingStatus.IN_PROGRESS);
     }
 
@@ -98,12 +119,13 @@ class BookingServiceTest {
     }
 
     private Flight createTestFlight() {
+        ZonedDateTime now = ZonedDateTime.now(clock);
 
         Airport from = Airport.register(new IcaoCode("EPPO"), "Poland", "Poznan");
         Airport to = Airport.register(new IcaoCode("EPWA"), "Poland", "Warsaw");
 
         return Flight.create("LO12", from, to,
-                ZonedDateTime.now().plusMinutes(5), ZonedDateTime.now().plusDays(1),
+                now.plusMinutes(5), now.plusDays(1),
                 12, new Money(BigDecimal.valueOf(123)));
     }
 
