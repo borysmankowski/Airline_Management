@@ -2,13 +2,7 @@ package org.example.airlinemanagement.application;
 
 import org.example.airlinemanagement.application.commands.create.CreateBookingCommand;
 import org.example.airlinemanagement.application.commands.create.CreatePassengerCommand;
-import org.example.airlinemanagement.domain.Airport;
-import org.example.airlinemanagement.domain.Booking;
-import org.example.airlinemanagement.domain.BookingStatus;
-import org.example.airlinemanagement.domain.Flight;
-import org.example.airlinemanagement.domain.Passenger;
-import org.example.airlinemanagement.domain.Role;
-import org.example.airlinemanagement.domain.User;
+import org.example.airlinemanagement.domain.*;
 import org.example.airlinemanagement.infrastructure.mapper.BookingDto;
 import org.example.airlinemanagement.infrastructure.mapper.BookingMapper;
 import org.example.airlinemanagement.infrastructure.repository.BookingRepository;
@@ -28,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
@@ -104,6 +99,69 @@ class BookingServiceTest {
         assertThat(saved.getFlight().getAirportTo().getId()).isSameAs(createTestFlight().getAirportTo().getId());
         assertThat(saved.getFlight().getFlightNo()).isSameAs(createTestFlight().getFlightNo());
         assertThat(saved.getStatus()).isEqualTo(BookingStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void create_EmailNotFound_ThrowsException(){
+
+        String email = "google@google.com";
+
+        CreateBookingCommand command = new CreateBookingCommand(1, List.of(createPassengerCommand()), email);
+
+        given(userRepository.findByEmail(email)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> bookingService.createBooking(command))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessageContaining(email);
+
+        ArgumentCaptor<String> emailCaptor = ArgumentCaptor.forClass(String.class);
+        then(userRepository).should().findByEmail(emailCaptor.capture());
+        assertThat(emailCaptor.getValue()).isEqualTo(email);
+
+        then(flightRepository).shouldHaveNoInteractions();
+        then(passengerRepository).shouldHaveNoInteractions();
+        then(bookingRepository).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void create_FlightNotFoundById_ThrowsException(){
+
+        User user = createTestUser();
+
+        CreateBookingCommand command = new CreateBookingCommand(1, List.of(createPassengerCommand()), user.getEmail());
+
+        given(userRepository.findByEmail(createTestUser().getEmail())).willReturn(Optional.of(user));
+        given(flightRepository.findById(1)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> bookingService.createBooking(command))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessageContaining("Flight id: 1 was not found!");
+
+        ArgumentCaptor<Integer> integerArgumentCaptor = ArgumentCaptor.forClass(Integer.class);
+        then(flightRepository).should().findById(integerArgumentCaptor.capture());
+        assertThat(integerArgumentCaptor.getValue()).isEqualTo(1);
+
+        then(passengerRepository).shouldHaveNoInteractions();
+        then(bookingRepository).shouldHaveNoInteractions();
+    }
+
+    @Test
+    void create_FlightHasAlreadyDeparted_ThrowsException(){
+
+        User user = createTestUser();
+        Flight flight = createTestFlight();
+
+        CreateBookingCommand command = new CreateBookingCommand(1, List.of(createPassengerCommand()), user.getEmail());
+
+        given(userRepository.findByEmail(any()))
+                .willReturn(Optional.of(user));
+
+        given(flightRepository.findById(any()))
+                .willReturn(Optional.of(flight));
+
+
+
+
     }
 
     @Test
