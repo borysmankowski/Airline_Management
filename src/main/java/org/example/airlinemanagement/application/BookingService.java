@@ -32,9 +32,9 @@ public class BookingService {
     @Transactional
     public BookingDto createBooking(CreateBookingCommand command) {
         User user = userRepository.findByEmail(command.getEmail())
-                .orElseThrow(() -> new NotFoundException("User " + command.getEmail()));
+                .orElseThrow(() -> new NotFoundException("User id: " + command.getEmail() + " was not found!"));
         Flight flight = flightRepository.findById(command.getFlightId())
-                .orElseThrow(() -> new NotFoundException("Flight " + command.getFlightId()));
+                .orElseThrow(() -> new NotFoundException("Flight id: " + command.getFlightId() + " was not found!"));
 
         ZonedDateTime now = ZonedDateTime.now(clock);
         if (flight.hasDeparted(now)) {
