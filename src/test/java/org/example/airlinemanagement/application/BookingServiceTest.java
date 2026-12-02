@@ -146,22 +146,23 @@ class BookingServiceTest {
     }
 
     @Test
-    void create_FlightHasAlreadyDeparted_ThrowsException(){
+    void create_FlightHasAlreadyDeparted_ThrowsException() {
 
         User user = createTestUser();
-        Flight flight = createTestFlight();
+        Flight departedFlight = createTestFlight(ZonedDateTime.now(clock).minusHours(1));
 
-        CreateBookingCommand command = new CreateBookingCommand(1, List.of(createPassengerCommand()), user.getEmail());
+        CreateBookingCommand command = new CreateBookingCommand(
+                1, List.of(createPassengerCommand()), user.getEmail());
 
-        given(userRepository.findByEmail(any()))
-                .willReturn(Optional.of(user));
+        given(userRepository.findByEmail(user.getEmail())).willReturn(Optional.of(user));
+        given(flightRepository.findById(1)).willReturn(Optional.of(departedFlight));
 
-        given(flightRepository.findById(any()))
-                .willReturn(Optional.of(flight));
+        assertThatThrownBy(() -> bookingService.createBooking(command))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("Flight has already departed");
 
-
-
-
+        then(passengerRepository).shouldHaveNoInteractions();
+        then(bookingRepository).shouldHaveNoInteractions();
     }
 
     @Test
@@ -177,13 +178,15 @@ class BookingServiceTest {
     }
 
     private Flight createTestFlight() {
-        ZonedDateTime now = ZonedDateTime.now(clock);
+        return createTestFlight(ZonedDateTime.now(clock).plusMinutes(5));
+    }
 
+    private Flight createTestFlight(ZonedDateTime departure) {
         Airport from = Airport.register(new IcaoCode("EPPO"), "Poland", "Poznan");
         Airport to = Airport.register(new IcaoCode("EPWA"), "Poland", "Warsaw");
 
         return Flight.create("LO12", from, to,
-                now.plusMinutes(5), now.plusDays(1),
+                departure, departure.plusDays(1),
                 12, new Money(BigDecimal.valueOf(123)));
     }
 
